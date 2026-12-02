@@ -2,7 +2,15 @@
 
 Snip, point and label. GraftSnip is a quick screenshot and annotation tool for Windows: take a snip, mark it up with arrows, labels, numbered steps and redaction, then copy or save it.
 
-Part of the [Grafthouse](https://github.com/grafthouse) family of tools.
+[![Latest release](https://img.shields.io/badge/release-v1.2.0-blue)](https://github.com/grafthouse/releases/releases/tag/graftsnip-v1.2.0)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
+![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-lightgrey)
+
+**[Download for Windows](https://github.com/grafthouse/releases/releases/download/graftsnip-v1.2.0/GraftSnip-1.2.0-windows-x64-setup.exe)** · [Project page](https://grafthouse.vercel.app/projects/graftsnip)
+
+![A snip marked up in GraftSnip with an arrow, a label, numbered steps and a redacted name](docs/graftsnip-annotated.png)
+
+Part of the [Grafthouse](https://grafthouse.vercel.app) family of tools.
 
 ## Features
 
@@ -61,6 +69,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build.ps1
 ```
 
 It freezes the app with PyInstaller in its own build environment, then writes `packaging\out\GraftSnip-<version>-windows-x64-setup.exe`.
+
+## Contributing
+
+Bug reports and ideas are welcome: [open an issue](https://github.com/grafthouse/graftsnip/issues). To send a change, fork the repository, make your change with tests, and open a pull request.
 
 ## Tests
 
