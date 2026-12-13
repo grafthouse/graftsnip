@@ -10,25 +10,28 @@ from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QToolButton, QWidget
 from . import icons, winapi
 from .ui import Pill, separator
 
-MODES = ("region", "window", "screen", "freeform")
+MODES = ("region", "window", "screen", "freeform", "record")
 MODE_UI = [("region", "region", "Rectangle  (R)\nDrag an area · or click a window"),
            ("window", "window", "Window  (W)\nClick a window · or drag an area"),
            ("screen", "screen", "Full screen  (F)\nClick anywhere · or drag an area"),
-           ("freeform", "lasso", "Freeform  (L)\nDraw any shape")]
+           ("freeform", "lasso", "Freeform  (L)\nDraw any shape"),
+           ("record", "record", "Record video  (V)\nDrag an area · click a window · Enter for full screen")]
 ACCENT = QColor("#00BFDB")  # GraftSnip cyan
 HINT = QColor(0, 191, 219, 170)
+REC = QColor("#FF3B30")
 
 
 class CaptureSession(QObject):
     captured = Signal(QImage, float, object)  # image (physical px), device-pixel ratio, QScreen
     cancelled = Signal()
+    record_area = Signal(QRect, object)  # area to record (screen-relative logical px), QScreen
 
-    def __init__(self, settings, windows):
+    def __init__(self, settings, windows, mode: str = "region"):
         super().__init__()
         self.settings = settings
         # Every snip starts as a rectangle. W / F / L switch mode for THIS snip only: a remembered mode
         # once left every later drag grabbing the whole window instead of the area dragged.
-        self.mode = "region"
+        self.mode = mode if mode in MODES else "region"
         self.windows = windows
         self.overlays: list[CaptureOverlay] = []
         self.finished = False
@@ -68,6 +71,13 @@ class CaptureSession(QObject):
         self.finished = True
         self._close_all()
         self.captured.emit(image, ratio, screen)
+
+    def finish_record(self, rect: QRect, screen) -> None:
+        if self.finished:
+            return
+        self.finished = True
+        self._close_all()
+        self.record_area.emit(rect, screen)
 
     def cancel(self) -> None:
         if self.finished:
@@ -179,6 +189,11 @@ class CaptureOverlay(QWidget):
             .intersected(self.img.rect())
 
     def _capture_rect(self, r: QRectF) -> None:
+        if self.session.mode == "record":
+            area = r.toAlignedRect().intersected(self.rect())
+            if area.width() >= 16 and area.height() >= 16:
+                self.session.finish_record(area, self.screen_)
+            return
         pr = self._phys(r)
         if pr.width() < 2 or pr.height() < 2:
             return
@@ -274,6 +289,9 @@ class CaptureOverlay(QWidget):
                 w = self._window_at(pos)
                 if w:
                     self._capture_rect(w[1])
+            elif mode == "record":
+                w = self._window_at(pos)
+                self._capture_rect(w[1] if w else QRectF(self.rect()))
             elif mode == "window":
                 w = self._window_at(pos)
                 self._capture_rect(w[1] if w else QRectF(self.rect()))
@@ -284,7 +302,8 @@ class CaptureOverlay(QWidget):
     def keyPressEvent(self, e):
         k = e.key()
         keys = {Qt.Key.Key_R: "region", Qt.Key.Key_1: "region", Qt.Key.Key_W: "window", Qt.Key.Key_2: "window",
-                Qt.Key.Key_F: "screen", Qt.Key.Key_3: "screen", Qt.Key.Key_L: "freeform", Qt.Key.Key_4: "freeform"}
+                Qt.Key.Key_F: "screen", Qt.Key.Key_3: "screen", Qt.Key.Key_L: "freeform", Qt.Key.Key_4: "freeform",
+                Qt.Key.Key_V: "record", Qt.Key.Key_5: "record"}
         if k == Qt.Key.Key_Escape:
             self.session.cancel()
         elif k in keys:
@@ -333,7 +352,7 @@ class CaptureOverlay(QWidget):
         if mode != "freeform" and self.dragging and self.sel is not None:
             hole.addRect(self.sel)
             outline = self.sel
-        elif mode in ("region", "window") and not self.dragging and not self._over_toolbar(self.cursor_pos):
+        elif mode in ("region", "window", "record") and not self.dragging and not self._over_toolbar(self.cursor_pos):
             w = self._window_at(self.cursor_pos)
             if w:
                 outline = w[1]
@@ -369,17 +388,25 @@ class CaptureOverlay(QWidget):
                 pen = QPen(HINT, 1.5, Qt.PenStyle.DashLine)
             else:
                 pen = QPen(QColor("#FFFFFF") if dragging_sel else ACCENT, 1.4 if dragging_sel else 2.4)
+            if mode == "record" and not hover_hint:
+                pen = QPen(REC, 2.0, Qt.PenStyle.DashLine)
+            elif mode == "record":
+                pen = QPen(QColor(255, 59, 48, 190), 1.5, Qt.PenStyle.DashLine)
             p.setPen(pen)
             p.drawRect(outline.adjusted(1, 1, -1, -1) if hover_hint else outline)
             pr = self._phys(outline)
             label = f"{pr.width():,} \u00d7 {pr.height():,}"
-            if hover_hint:
+            if hover_hint and mode == "record":
+                label = "Drag an area to record  ·  or click to record this window"
+            elif hover_hint:
                 label = "Drag to snip an area  ·  or click to snip this window"
+            elif mode == "record":
+                label = f"\u25cf Record  {label}"
             elif win_title and mode == "window":
                 label = f"{win_title[:60]}  ·  {label}"
             self._pill(p, label, outline, below=dragging_sel)
 
-        if mode in ("region", "freeform") and not self.dragging and not self._over_toolbar(self.cursor_pos):
+        if mode in ("region", "freeform", "record") and not self.dragging and not self._over_toolbar(self.cursor_pos):
             c = self.cursor_pos
             p.setPen(QPen(QColor(255, 255, 255, 70), 1))
             p.drawLine(QPointF(0, c.y() + 0.5), QPointF(self.width(), c.y() + 0.5))

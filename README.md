@@ -2,20 +2,21 @@
 
 Snip, point and label. GraftSnip is a quick screenshot and annotation tool for Windows: take a snip, mark it up with arrows, labels, numbered steps and redaction, then copy or save it.
 
-[![Latest release](https://img.shields.io/badge/release-v1.2.0-blue)](https://github.com/grafthouse/releases/releases/tag/graftsnip-v1.2.0)
+[![Latest release](https://img.shields.io/badge/release-v1.3.0-blue)](https://github.com/grafthouse/releases/releases/tag/graftsnip-v1.3.0)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
 ![Platform: Windows 10 and 11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-lightgrey)
 
-**[Download for Windows](https://github.com/grafthouse/releases/releases/download/graftsnip-v1.2.0/GraftSnip-1.2.0-windows-x64-setup.exe)** · [Project page](https://grafthouse.vercel.app/projects/graftsnip)
+**[Download for Windows](https://github.com/grafthouse/releases/releases/download/graftsnip-v1.3.0/GraftSnip-1.3.0-windows-x64-setup.exe)** · [Project page](https://grafthouse.dev/projects/graftsnip)
 
 ![A snip marked up in GraftSnip with an arrow, a label, numbered steps and a redacted name](docs/graftsnip-annotated.png)
 
-Part of the [Grafthouse](https://grafthouse.vercel.app) family of tools.
+Part of the [Grafthouse](https://grafthouse.dev) family of tools.
 
 ## Features
 
 - **Snip** any area with a global shortcut (Ctrl+Shift+S by default), or from the tray icon. A magnifier helps you land on the exact pixel.
 - **Timed snips** in 3 or 10 seconds, for menus and hover states.
+- **Record video** of any area of the screen (up to 2 minutes, set in Settings) as an MP4, with the pointer and mouse clicks shown. Start it from the tray menu, or choose it on the snip screen; press the snip shortcut again to stop.
 - **Annotate** with arrows, pen and highlighter, shapes, text labels, numbered steps, spotlight, eraser and crop.
 - **Redact** with pixelate or blur.
 - **Copy all text** from an image (Ctrl+Shift+C), and **quick redact** e-mail addresses and phone or card-like numbers it finds.
@@ -28,7 +29,7 @@ GraftSnip works entirely offline. It makes no network calls, and text recognitio
 
 ## Download
 
-Get the Windows installer from the [GraftSnip page](https://grafthouse.vercel.app/projects/graftsnip) or the [Grafthouse releases](https://github.com/grafthouse/releases/releases). It installs for your user account only, so no admin rights are needed, and it can be removed from Settings > Apps.
+Get the Windows installer from the [GraftSnip page](https://grafthouse.dev/projects/graftsnip) or the [Grafthouse releases](https://github.com/grafthouse/releases/releases). It installs for your user account only, so no admin rights are needed, and it can be removed from Settings > Apps.
 
 The installer is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
 

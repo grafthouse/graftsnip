@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -27,7 +29,19 @@ from PySide6.QtCore import (
     QTimer,
     QUrl,
 )
-from PySide6.QtGui import QColor, QDrag, QFont, QGuiApplication, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QDrag,
+    QFont,
+    QGuiApplication,
+    QImage,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PySide6.QtWidgets import QApplication, QFileDialog, QWidget
 
 from . import icons, winapi
@@ -46,6 +60,7 @@ EDGE = 14                    # distance from the work area's left/bottom edge
 MAX_THUMBS = 3
 CACHE_DAYS = 3
 CAPTION = "Drag to share  ·  click to edit"
+VIDEO_CAPTION = "Drag to share  ·  click to play"
 
 
 def drag_dir() -> Path:
@@ -100,6 +115,8 @@ class SnipThumb(QWidget):
         self.state: dict | None = None
         self.image = image           # what a drag delivers right now (annotated render)
         self.editor = None
+        self.video: Path | None = None   # set for a screen recording: `image` is then its poster frame
+        self.duration = 0.0
         self.rev = 0
         self.file: Path | None = None
         self.file_rev = -1
@@ -186,6 +203,8 @@ class SnipThumb(QWidget):
 
     # ------------------------------------------------------------------ file for drags
     def ensure_file(self) -> Path | None:
+        if self.video is not None:
+            return self.video if self.video.exists() else None
         if self.file is not None and self.file_rev == self.rev and self.file.exists():
             return self.file
         try:
@@ -204,13 +223,20 @@ class SnipThumb(QWidget):
         path = self.ensure_file()
         if path is not None:
             mime.setUrls([QUrl.fromLocalFile(str(path))])  # chat apps, browsers, e-mail, Explorer
-        mime.setImageData(self.image)                       # Word, Paint, anything that takes a bitmap
+        if self.video is None:
+            mime.setImageData(self.image)                   # Word, Paint, anything that takes a bitmap
         return mime
 
     # ------------------------------------------------------------------ show / move
     def prepare(self) -> None:
-        """Create the native window and keep it out of screen grabs, before it is ever shown."""
-        self.excluded = winapi.exclude_from_capture(int(self.winId()))
+        """Create the native window before it is ever shown.
+
+        Thumbnails stay visible to other screen grabs and recorders (OBS, Win+Shift+S) so they
+        can appear in content about GraftSnip. GraftSnip's own snips still leave them out:
+        the app hides them for the moment it grabs the screen (see hide_for_capture).
+        """
+        self.winId()
+        self.excluded = False
 
     def glide(self, target: QPoint, appear: bool = False) -> None:
         if self._anim is not None:
@@ -339,7 +365,9 @@ class SnipThumb(QWidget):
 
     def _menu(self, at: QPoint) -> None:
         m = make_menu()
-        m.addAction("Edit", lambda: self.dock.open(self))
+        m.addAction("Play" if self.video is not None else "Edit", lambda: self.dock.open(self))
+        if self.video is not None:
+            m.addAction("Show in folder", self.show_in_folder)
         m.addAction("Copy", self.copy)
         m.addAction("Save as…", self.save_as)
         m.addSeparator()
@@ -349,11 +377,32 @@ class SnipThumb(QWidget):
         m.exec(at)
 
     def copy(self) -> None:
-        QGuiApplication.clipboard().setImage(self.image)
+        if self.video is not None:  # paste into a chat, an e-mail or File Explorer
+            QGuiApplication.clipboard().setMimeData(self.mime_data())
+        else:
+            QGuiApplication.clipboard().setImage(self.image)
         self.show_flash("\u2713  Copied")
+
+    def show_in_folder(self) -> None:
+        if self.video is not None and self.video.exists():
+            subprocess.Popen(["explorer", "/select,", str(self.video)])
 
     def save_as(self) -> None:
         folder = Path(self.dock.ctrl.settings["save_dir"]).expanduser()
+        if self.video is not None:
+            path, _ = QFileDialog.getSaveFileName(None, "Save video", str(folder / self.video.name),
+                                                  "MP4 video (*.mp4)")
+            if not path:
+                return
+            p = Path(path) if Path(path).suffix else Path(path).with_suffix(".mp4")
+            try:
+                if p.resolve() != self.video.resolve():
+                    shutil.copyfile(self.video, p)
+                ok = True
+            except OSError:
+                ok = False
+            self.show_flash("\u2713  Saved" if ok else "Couldn't save")
+            return
         start = str(folder / f"{safe_name(self.name)}.png")
         path, _ = QFileDialog.getSaveFileName(None, "Save screenshot", start,
                                               "PNG image (*.png);;JPEG image (*.jpg *.jpeg)")
@@ -405,7 +454,7 @@ class SnipThumb(QWidget):
             p.setFont(_font(11))
             p.setPen(QColor("#FFFFFF"))
             p.drawText(QRectF(card.left() + 6, card.bottom() - 24, card.width() - 12, 18),
-                       int(Qt.AlignmentFlag.AlignCenter), CAPTION)
+                       int(Qt.AlignmentFlag.AlignCenter), VIDEO_CAPTION if self.video is not None else CAPTION)
             cr = self.close_rect()
             p.setPen(QPen(QColor(255, 255, 255, 90 if self.hover_close else 50), 1))
             p.setBrush(QColor(70, 70, 76, 240) if self.hover_close else QColor(18, 18, 20, 225))
@@ -413,20 +462,32 @@ class SnipThumb(QWidget):
             x = icons.svg_pixmap("close", "#FFFFFF", 12, self._dpr())
             p.drawPixmap(QPointF(cr.center().x() - 6, cr.center().y() - 6), x)
 
+        if self.video is not None:
+            c = ir.center()
+            p.setPen(QPen(QColor(255, 255, 255, 200), 1.5))
+            p.setBrush(QColor(18, 18, 20, 190))
+            p.drawEllipse(c, 17, 17)
+            tri = QPainterPath(QPointF(c.x() - 5, c.y() - 8))
+            tri.lineTo(c.x() + 9, c.y())
+            tri.lineTo(c.x() - 5, c.y() + 8)
+            tri.closeSubpath()
+            p.fillPath(tri, QColor("#FFFFFF"))
+            secs = int(round(self.duration))
+            self._badge(p, f"Video  {secs // 60}:{secs % 60:02d}", card, QColor("#FF3B30"))
         if self.editor is not None:
             self._badge(p, "Editing", card)
         if self.flash:
             self._centre_pill(p, self.flash, card)
         p.end()
 
-    def _badge(self, p: QPainter, text: str, card: QRectF) -> None:
+    def _badge(self, p: QPainter, text: str, card: QRectF, dot: QColor | None = None) -> None:
         p.setFont(_font(10))
         w = p.fontMetrics().horizontalAdvance(text) + 24
         box = QRectF(card.left() + 8, card.top() + 8, w, 18)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(18, 18, 20, 220))
         p.drawRoundedRect(box, 9, 9)
-        p.setBrush(QColor(ACCENT))
+        p.setBrush(dot or QColor(ACCENT))
         p.drawEllipse(QPointF(box.left() + 9, box.center().y()), 3.2, 3.2)
         p.setPen(QColor("#FFFFFF"))
         p.drawText(box.adjusted(16, 0, -6, 0), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text)
@@ -469,6 +530,20 @@ class ThumbDock(QObject):
         log.info("thumbnail added (%dx%d, excluded from capture: %s)", image.width(), image.height(), t.excluded)
         return t
 
+    def add_video(self, path: Path, poster: QImage, unit: float, seconds: float, screen=None) -> SnipThumb:
+        t = SnipThumb(self, poster, unit, Path(path).stem, screen or QGuiApplication.primaryScreen())
+        t.video, t.duration = Path(path), float(seconds)
+        t.setAccessibleName(f"Video thumbnail: {t.name}")
+        t.setAccessibleDescription("Drag into another app to share it. Click to play. Right-click for more.")
+        self.screen_ = t.screen_
+        t.prepare()
+        self.thumbs.append(t)
+        while len(self.thumbs) > MAX_THUMBS:
+            self.dismiss(self.thumbs[0], relayout=False)
+        self.relayout(appearing=t)
+        log.info("video thumbnail added (%s, %.1fs)", path, seconds)
+        return t
+
     def relayout(self, animate: bool = True, appearing: SnipThumb | None = None) -> None:
         sc = self.screen_ or QGuiApplication.primaryScreen()
         if sc is None:
@@ -496,6 +571,9 @@ class ThumbDock(QObject):
         return QRect(av.left(), av.top(), EDGE + max(t.card_w for t in self.thumbs) + EDGE, av.height())
 
     def open(self, t: SnipThumb) -> None:
+        if t.video is not None:  # recordings play in the default video player
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(t.video)))
+            return
         ed = t.editor
         if ed is not None:
             try:

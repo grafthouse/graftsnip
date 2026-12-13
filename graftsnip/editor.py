@@ -573,6 +573,7 @@ class EditorWindow(QMainWindow):
     def showEvent(self, e):
         super().showEvent(e)
         winapi.set_dark_titlebar(int(self.winId()))
+        winapi.exclude_from_capture(int(self.winId()))  # keep GraftSnip itself out of recordings
         self._layout_overlays()
 
     # ------------------------------------------------------------------ output
@@ -703,6 +704,7 @@ class EditorWindow(QMainWindow):
         lay.addWidget(ok, alignment=Qt.AlignmentFlag.AlignRight)
         dlg.show()
         winapi.set_dark_titlebar(int(dlg.winId()))
+        winapi.exclude_from_capture(int(dlg.winId()))
         dlg.exec()
 
     def closeEvent(self, e):

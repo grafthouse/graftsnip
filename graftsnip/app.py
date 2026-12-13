@@ -9,12 +9,13 @@ import time
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Qt, Signal
+from PySide6.QtCore import QMimeData, QObject, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication, QImage, QImageReader, QKeySequence
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
     QDialog,
     QFileDialog,
     QHBoxLayout,
@@ -127,6 +128,7 @@ class AboutDialog(QDialog):
     def showEvent(self, e):
         super().showEvent(e)
         winapi.set_dark_titlebar(int(self.winId()))
+        winapi.exclude_from_capture(int(self.winId()))  # keep GraftSnip itself out of recordings
 
 
 class SettingsDialog(QDialog):
@@ -183,6 +185,18 @@ class SettingsDialog(QDialog):
             cb.setChecked(bool(s[key]))
             cb.toggled.connect(lambda v, k=key: s.set(k, bool(v)))
             lay.addWidget(cb)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Longest video recording"))
+        self.limit = QComboBox()
+        limits = (15, 30, 60, 120)
+        for secs in limits:
+            self.limit.addItem(f"{secs} seconds" if secs < 60 else f"{secs // 60} minute{'s' if secs > 60 else ''}", secs)
+        cur = s["video_limit"]
+        self.limit.setCurrentIndex(limits.index(cur) if cur in limits else 2)
+        self.limit.currentIndexChanged.connect(lambda i: s.set("video_limit", int(self.limit.itemData(i))))
+        row.addWidget(self.limit)
+        row.addStretch(1)
+        lay.addLayout(row)
         auto = QCheckBox("Start GraftSnip when I sign in to Windows")
         auto.setChecked(winapi.get_autostart(APP_NAME))
         auto.toggled.connect(lambda v: winapi.set_autostart(APP_NAME, _launch_command() if v else None))
@@ -216,6 +230,7 @@ class SettingsDialog(QDialog):
     def showEvent(self, e):
         super().showEvent(e)
         winapi.set_dark_titlebar(int(self.winId()))
+        winapi.exclude_from_capture(int(self.winId()))  # keep GraftSnip itself out of recordings
 
 
 class Controller(QObject):
@@ -232,7 +247,8 @@ class Controller(QObject):
         self._settings_dlg: SettingsDialog | None = None
         self._about_dlg: AboutDialog | None = None
         self._countdown: Countdown | None = None
-        self.hotkeyPressed.connect(lambda: self.start_capture(), Qt.ConnectionType.QueuedConnection)
+        self.recorder = None
+        self.hotkeyPressed.connect(self._hotkey, Qt.ConnectionType.QueuedConnection)
         self.hotkey = winapi.HotkeyListener(self.hotkeyPressed.emit)
         self.server = QLocalServer(self)
         self.server.newConnection.connect(self._on_connection)
@@ -246,6 +262,7 @@ class Controller(QObject):
         self._snip_action = m.addAction("New snip", self.start_capture)
         m.addAction("Snip in 3 seconds", lambda: self.start_capture(delay_s=3))
         m.addAction("Snip in 10 seconds", lambda: self.start_capture(delay_s=10))
+        self._record_action = m.addAction("Record video", self._record_or_stop)
         m.addSeparator()
         m.addAction("Open image…", self.open_dialog)
         m.addAction("Paste image from clipboard", self.paste_clipboard)
@@ -291,7 +308,22 @@ class Controller(QObject):
 
     def _tray_activated(self, reason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
-            self.start_capture(delay_ms=120)
+            if self.recorder is not None:
+                self.recorder.stop()
+            else:
+                self.start_capture(delay_ms=120)
+
+    def _hotkey(self) -> None:
+        if self.recorder is not None:  # the snip shortcut also stops a recording
+            self.recorder.stop()
+        else:
+            self.start_capture()
+
+    def _record_or_stop(self) -> None:
+        if self.recorder is not None:
+            self.recorder.stop()
+        else:
+            self.start_capture(delay_ms=120, mode="record")
 
     # ------------------------------------------------------------------ IPC
     def _on_connection(self) -> None:
@@ -308,11 +340,18 @@ class Controller(QObject):
             self.open_file(cmd[5:])
         elif cmd == "snip":
             self.start_capture(delay_ms=60)
+        elif cmd == "record":
+            self._record_or_stop()
         elif cmd == "settings":
             self.show_settings()
 
     # ------------------------------------------------------------------ capture
-    def start_capture(self, delay_s: int = 0, delay_ms: int = 0, hide_editors: bool = False) -> None:
+    def start_capture(self, delay_s: int = 0, delay_ms: int = 0, hide_editors: bool = False,
+                      mode: str = "region") -> None:
+        if self.recorder is not None:
+            log.info("capture requested while recording: ignored")
+            return
+        self._mode = mode
         if self.session is not None:
             live = any(ov.isVisible() for ov in self.session.overlays)
             if live or time.monotonic() < self._session_deadline:
@@ -352,8 +391,9 @@ class Controller(QObject):
             log.exception("window enumeration failed")
             windows = []
         try:
-            self.session = CaptureSession(self.settings, windows)
+            self.session = CaptureSession(self.settings, windows, getattr(self, "_mode", "region"))
             self.session.captured.connect(self._captured)
+            self.session.record_area.connect(self._record_area)
             self.session.cancelled.connect(self._capture_over)
             self.session.start()
             log.info("capture overlay shown (%d windows)", len(windows))
@@ -379,6 +419,49 @@ class Controller(QObject):
             ed = self.open_editor(image, ratio, screen, name=name)
             if thumb is not None:
                 thumb.attach_editor(ed)
+
+    # ------------------------------------------------------------------ video
+    def _record_area(self, rect, screen) -> None:
+        from .recorder import Recorder, encoder_available
+        self.session = None
+        self._restore_hidden()
+        if not encoder_available():
+            self.tray.showMessage("GraftSnip", "Video recording isn't available in this build.",
+                                  QSystemTrayIcon.MessageIcon.Warning, 5000)
+            return
+        folder = Path(self.settings["save_dir"]).expanduser()
+        path = folder / (time.strftime("Recording %Y-%m-%d at %H.%M.%S") + ".mp4")
+        rec = Recorder(screen, rect, path, int(self.settings["video_limit"]))
+        rec.finished.connect(self._recorded)
+        rec.failed.connect(self._record_failed)
+        rec.cancelled.connect(self._record_over)
+        self.recorder = rec
+        self._record_action.setText(f"Stop recording\t{self.settings['hotkey']}")
+        QTimer.singleShot(150, rec.start)  # let the snip screen disappear first
+
+    def _record_over(self) -> None:
+        self.recorder = None
+        self._record_action.setText("Record video")
+
+    def _record_failed(self, msg: str) -> None:
+        self._record_over()
+        self.tray.showMessage("GraftSnip", f"The recording couldn't be saved: {msg}",
+                              QSystemTrayIcon.MessageIcon.Warning, 6000)
+
+    def _recorded(self, path, poster: QImage, secs: float) -> None:
+        screen, ratio = self.recorder.screen, self.recorder.ratio
+        self._record_over()
+        if self.settings["copy_on_capture"]:
+            mime = QMimeData()
+            mime.setUrls([QUrl.fromLocalFile(str(path))])
+            QGuiApplication.clipboard().setMimeData(mime)
+        if self.settings["thumbnails"]:
+            try:
+                self.thumbs.add_video(Path(path), poster, ratio, secs, screen)
+                return
+            except Exception:
+                log.exception("couldn't show the video thumbnail")
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def _capture_over(self) -> None:
         self.session = None
@@ -471,6 +554,12 @@ class Controller(QObject):
         self._about_dlg.activateWindow()
 
     def quit(self) -> None:
+        rec = self.recorder
+        if rec is not None and rec.running:  # finish the file so the video so far is kept
+            rec._end()
+            rec.encoder.finish()
+            rec.encoder.join(10)
+            self.recorder = None
         for ed in list(self.editors):
             ed.close()
         if any(e.isVisible() for e in self.editors):
