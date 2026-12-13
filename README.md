@@ -60,6 +60,32 @@ powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
 
 Press the shortcut, drag around what you want, then annotate in the editor. The editor's help panel lists every keyboard shortcut.
 
+## Keyboard shortcuts
+
+Press **F1** in the editor to see these controls. The save shortcuts below apply while editing a snip.
+
+| Keys | What it does |
+| --- | --- |
+| A, then drag | Draw an arrow (tail where you start, head where you let go) |
+| …then just type | Adds a label at the arrow's tail — Enter to finish |
+| Drag the middle dot | Curve a selected arrow · double-click to straighten |
+| Shift while drawing | Snap arrows/lines to 15° · square boxes |
+| V  R  A  P  H | Select · Shape · Arrow · Pen · Highlighter |
+| T  B  N  S  E  C | Text · Redact · Steps · Spotlight · Eraser · Crop |
+| Same key again | Cycle the tool's style (ellipse, blur, double arrow…) |
+| [  ] | Smaller / bigger |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+| Del · Ctrl+D · Ctrl+A | Delete · duplicate · select all |
+| Arrow keys | Nudge selection (Shift = ×10) |
+| Space+drag · Ctrl+wheel | Pan · zoom |
+| Ctrl+0 · Ctrl+1 | Fit · actual size |
+| Ctrl+C | Copy image |
+| Ctrl+Enter | Done — copy, save and close |
+| Corner thumbnail | Drag it into any app to share · click to edit · right-click for more |
+| Ctrl+S · Ctrl+Shift+S | Save to your GraftSnip folder · Save as… |
+| Ctrl+Shift+C | Copy all text in the image (OCR) |
+| Ctrl+N · Ctrl+O · Ctrl+V | New snip · open image · paste image |
+
 ## Build the installer
 
 Needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
