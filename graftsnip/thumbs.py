@@ -11,7 +11,6 @@ import logging
 import os
 import re
 import shutil
-import subprocess
 import time
 from pathlib import Path
 
@@ -64,7 +63,8 @@ VIDEO_CAPTION = "Drag to share  ·  click to play"
 
 
 def drag_dir() -> Path:
-    d = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / APP_NAME / "Drag"
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")
+    d = Path(base) / APP_NAME / "Drag"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -385,7 +385,7 @@ class SnipThumb(QWidget):
 
     def show_in_folder(self) -> None:
         if self.video is not None and self.video.exists():
-            subprocess.Popen(["explorer", "/select,", str(self.video)])
+            winapi.show_in_folder(self.video)
 
     def save_as(self) -> None:
         folder = Path(self.dock.ctrl.settings["save_dir"]).expanduser()

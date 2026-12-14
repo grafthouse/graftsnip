@@ -1,6 +1,6 @@
 # GraftSnip
 
-Snip, point and label. GraftSnip is a quick screenshot and annotation tool for Windows: take a snip, mark it up with arrows, labels, numbered steps and redaction, then copy or save it.
+Snip, point and label. GraftSnip is a quick screenshot and annotation tool for Windows and Linux: take a snip, mark it up with arrows, labels, numbered steps and redaction, then copy or save it.
 
 [![Latest release](https://img.shields.io/badge/release-v1.3.0-blue)](https://github.com/grafthouse/releases/releases/tag/graftsnip-v1.3.0)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
@@ -32,6 +32,22 @@ GraftSnip works entirely offline. It makes no network calls, and text recognitio
 Get the Windows installer from the [GraftSnip page](https://grafthouse.dev/projects/graftsnip) or the [Grafthouse releases](https://github.com/grafthouse/releases/releases). It installs for your user account only, so no admin rights are needed, and it can be removed from Settings > Apps.
 
 The installer is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+## Linux
+
+Download `GraftSnip-<version>-linux-x86_64.AppImage` from the [Grafthouse releases](https://github.com/grafthouse/releases/releases), then:
+
+```bash
+sudo apt install libfuse2        # Ubuntu 22.04 (libfuse2t64 on 24.04); AppImages need FUSE 2
+chmod +x GraftSnip-*-linux-x86_64.AppImage
+./GraftSnip-*-linux-x86_64.AppImage --tray
+```
+
+- **X11** ("Ubuntu on Xorg" at the login screen): everything works, including the global shortcut, click-a-window snips and video recording.
+- **Wayland** (the Ubuntu default): the desktop does not allow global shortcuts or screen recording. Snips go through the desktop screenshot portal, and the video button is switched off. Add a keyboard shortcut in your system settings that runs the AppImage; running it again takes a snip.
+- Text recognition uses Tesseract, which is included in the AppImage. Settings and the log live in `~/.config/GraftSnip`.
+- GraftSnip cannot hide its own windows from a Linux screen grab, so it hides them for the moment it grabs the screen. They can show in a video you record.
+- To build it yourself: `packaging/build-linux.sh` (Ubuntu 22.04, Python 3.12 or later, `tesseract-ocr`, `libxcb-cursor0`).
 
 ## Requirements
 

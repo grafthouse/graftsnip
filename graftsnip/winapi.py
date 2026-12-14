@@ -1,6 +1,7 @@
 """Thin ctypes wrappers for the Win32 bits Qt does not cover.
 
-Everything degrades to a no-op off Windows so the editor can still be tested elsewhere.
+Everything degrades to a no-op off Windows so the editor can still be tested elsewhere. On Linux the matching
+helpers from linuxapi.py replace the Windows ones at the bottom of this file.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from ctypes import wintypes
 
 log = logging.getLogger("graftsnip.winapi")
 IS_WINDOWS = sys.platform == "win32"
+IS_LINUX = sys.platform.startswith("linux")
 
 MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x8, 0x4000
 WM_HOTKEY, WM_QUIT, WM_USER, PM_NOREMOVE = 0x0312, 0x0012, 0x0400, 0x0000
@@ -288,3 +290,52 @@ def set_autostart(name: str, command: str | None) -> bool:
         return True
     except OSError:
         return False
+
+# --------------------------------------------------------------------------- platform-neutral helpers
+# Windows can keep a window out of every screen grab (exclude_from_capture). Elsewhere the app hides its
+# own windows for the moment it grabs the screen instead.
+CAN_EXCLUDE_FROM_CAPTURE = IS_WINDOWS
+
+
+def hotkey_blocked_reason() -> str:
+    """Why a global shortcut can't work in this session ('' when it can)."""
+    return ""
+
+
+def recording_blocked_reason() -> str:
+    """Why screen recording can't work in this session ('' when it can)."""
+    return ""
+
+
+def left_button_down() -> bool:
+    if not IS_WINDOWS:
+        return False
+    try:
+        return bool(user32.GetAsyncKeyState(0x01) & 0x8000)
+    except Exception:
+        return False
+
+
+def show_in_folder(path) -> None:
+    import subprocess
+    subprocess.Popen(["explorer", "/select,", str(path)])
+
+
+def grab_screens() -> list:
+    """[(QScreen, QPixmap)] for every screen, in physical pixels."""
+    from PySide6.QtGui import QGuiApplication
+    return [(sc, sc.grabWindow(0)) for sc in QGuiApplication.screens()]
+
+
+if IS_LINUX:
+    from .linuxapi import (  # noqa: E402,F401
+        HotkeyListener,
+        get_autostart,
+        grab_screens,
+        hotkey_blocked_reason,
+        left_button_down,
+        list_windows,
+        recording_blocked_reason,
+        set_autostart,
+        show_in_folder,
+    )

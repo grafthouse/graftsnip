@@ -16,6 +16,8 @@ MODE_UI = [("region", "region", "Rectangle  (R)\nDrag an area · or click a wind
            ("screen", "screen", "Full screen  (F)\nClick anywhere · or drag an area"),
            ("freeform", "lasso", "Freeform  (L)\nDraw any shape"),
            ("record", "record", "Record video  (V)\nDrag an area · click a window · Enter for full screen")]
+if winapi.recording_blocked_reason():  # e.g. a Wayland session: no record button, no V shortcut
+    MODE_UI = [m for m in MODE_UI if m[0] != "record"]
 ACCENT = QColor("#00BFDB")  # GraftSnip cyan
 HINT = QColor(0, 191, 219, 170)
 REC = QColor("#FF3B30")
@@ -38,8 +40,7 @@ class CaptureSession(QObject):
 
     def start(self) -> None:
         cursor_screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
-        for sc in QGuiApplication.screens():
-            pm = sc.grabWindow(0)
+        for sc, pm in winapi.grab_screens():
             ov = CaptureOverlay(self, sc, pm, self._windows_for(sc, pm), show_toolbar=sc is cursor_screen)
             self.overlays.append(ov)
         for ov in self.overlays:
@@ -304,6 +305,8 @@ class CaptureOverlay(QWidget):
         keys = {Qt.Key.Key_R: "region", Qt.Key.Key_1: "region", Qt.Key.Key_W: "window", Qt.Key.Key_2: "window",
                 Qt.Key.Key_F: "screen", Qt.Key.Key_3: "screen", Qt.Key.Key_L: "freeform", Qt.Key.Key_4: "freeform",
                 Qt.Key.Key_V: "record", Qt.Key.Key_5: "record"}
+        if winapi.recording_blocked_reason():
+            keys = {k_: m for k_, m in keys.items() if m != "record"}
         if k == Qt.Key.Key_Escape:
             self.session.cancel()
         elif k in keys:
