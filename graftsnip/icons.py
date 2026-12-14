@@ -56,6 +56,9 @@ _SVG = {
              '<circle cx="7.5" cy="18.4" r="1.7"/><path d="M7.4 20.1c0 1.2-.6 1.8-1.7 1.8"/>',
     "close": '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     "timer": '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.8M9.5 2.5h5"/>',
+    "record": '<rect x="2.5" y="6" width="13.5" height="12" rx="2.2"/><path d="m16 10.4 5.5-3v9.2l-5.5-3z"/>',
+    "stop": '<rect x="6" y="6" width="12" height="12" rx="2" fill="{c}" stroke="none"/>',
+    "play": '<path d="M8 5.5v13l10.5-6.5z" fill="{c}" stroke="none"/>',
 }
 
 _TEMPLATE = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{c}" '

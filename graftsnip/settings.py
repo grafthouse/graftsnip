@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "GraftSnip"
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 
 def config_dir() -> Path:
@@ -25,6 +25,7 @@ DEFAULTS: dict = {
     "shadows": True,
     "thumbnails": True,          # keep each snip as a draggable thumbnail in the bottom-left corner
     "editor_on_capture": True,   # open the editor straight after a snip (off = thumbnail only)
+    "video_limit": 60,           # longest screen recording, in seconds
     "tool": "arrow",
     "color": "#FF3B30",
     "marker_color": "#FFD60A",
