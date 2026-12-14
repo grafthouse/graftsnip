@@ -18,3 +18,8 @@ graftsnip.ico
 packaging/.buildvenv/
 packaging/work/
 packaging/out/
+
+# Linux AppImage build (packaging/build-linux.sh)
+packaging/.buildvenv-linux/
+packaging/work-linux/
+packaging/appimagetool-x86_64.AppImage

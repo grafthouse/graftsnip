@@ -8,7 +8,6 @@ The mouse pointer is drawn into each frame, with a ring while the left button is
 """
 from __future__ import annotations
 
-import ctypes
 import logging
 import queue
 import threading
@@ -34,13 +33,6 @@ def encoder_available() -> bool:
     try:
         import av  # noqa: F401
         return True
-    except Exception:
-        return False
-
-
-def _left_button_down() -> bool:
-    try:
-        return bool(ctypes.windll.user32.GetAsyncKeyState(0x01) & 0x8000)
     except Exception:
         return False
 
@@ -340,7 +332,7 @@ class Recorder(QObject):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.translate(pos.x() * k, pos.y() * k)
         p.scale(k, k)
-        if _left_button_down():
+        if winapi.left_button_down():
             p.setPen(QPen(QColor(ACCENT), 2.5))
             p.setBrush(QColor(0, 191, 219, 60))
             p.drawEllipse(QPointF(0, 0), 16, 16)
