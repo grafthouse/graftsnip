@@ -379,6 +379,11 @@ class EditorWindow(QMainWindow):
         om.addAction("Copy all text\tCtrl+Shift+C", lambda: self.run_ocr("copy"))
         om.addAction("Quick redact e-mails && phone numbers", lambda: self.run_ocr("redact"))
         self.ocr_btn.setMenu(om)
+        from . import ocr
+        if ocr.available():  # no OCR engine here: say why instead of failing on click
+            for act in om.actions():
+                act.setEnabled(False)
+            self.ocr_btn.setToolTip("Text actions are unavailable\n" + ocr.available())
         lay.addWidget(self.ocr_btn)
         self.more_btn = _tool_button("more", "More")
         self.more_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)

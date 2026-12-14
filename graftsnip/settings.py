@@ -1,4 +1,4 @@
-"""Persistent user settings (JSON in %APPDATA%\\GraftSnip\\settings.json)."""
+"""Persistent user settings (JSON in %APPDATA%\\GraftSnip\\settings.json, or ~/.config/GraftSnip on Linux)."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,8 @@ __version__ = "1.3.0"
 
 
 def config_dir() -> Path:
-    d = Path(os.environ.get("APPDATA") or Path.home()) / APP_NAME
+    base = os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")
+    d = Path(base) / APP_NAME
     d.mkdir(parents=True, exist_ok=True)
     return d
 

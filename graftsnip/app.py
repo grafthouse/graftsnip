@@ -41,6 +41,8 @@ log = logging.getLogger("graftsnip")
 def _launch_command() -> str:
     # Installed build (PyInstaller): GraftSnip.exe is the program itself.
     if getattr(sys, "frozen", False):
+        if os.environ.get("APPIMAGE"):  # Linux AppImage: sys.executable sits in a temporary mount
+            return f'"{os.environ["APPIMAGE"]}" --tray'
         return f'"{sys.executable}" --tray'
     exe = Path(sys.executable)
     pythonw = exe.with_name("pythonw.exe")
@@ -197,7 +199,8 @@ class SettingsDialog(QDialog):
         row.addWidget(self.limit)
         row.addStretch(1)
         lay.addLayout(row)
-        auto = QCheckBox("Start GraftSnip when I sign in to Windows")
+        auto = QCheckBox("Start GraftSnip when I sign in to Windows" if winapi.IS_WINDOWS
+                         else "Start GraftSnip when I sign in")
         auto.setChecked(winapi.get_autostart(APP_NAME))
         auto.toggled.connect(lambda v: winapi.set_autostart(APP_NAME, _launch_command() if v else None))
         lay.addWidget(auto)
@@ -212,6 +215,9 @@ class SettingsDialog(QDialog):
         hk = self.ctrl.hotkey
         if hk.ok:
             self.status.setText(f"✓ {self.ctrl.settings['hotkey']} is active")
+        elif winapi.hotkey_blocked_reason():
+            self.status.setWordWrap(True)
+            self.status.setText(f"ⓘ {winapi.hotkey_blocked_reason()}")
         else:
             self.status.setText(f"✗ {hk.error or 'Not registered'} — pick another combination")
 
@@ -263,6 +269,9 @@ class Controller(QObject):
         m.addAction("Snip in 3 seconds", lambda: self.start_capture(delay_s=3))
         m.addAction("Snip in 10 seconds", lambda: self.start_capture(delay_s=10))
         self._record_action = m.addAction("Record video", self._record_or_stop)
+        if winapi.recording_blocked_reason():
+            self._record_action.setEnabled(False)
+            self._record_action.setToolTip(winapi.recording_blocked_reason())
         m.addSeparator()
         m.addAction("Open image…", self.open_dialog)
         m.addAction("Paste image from clipboard", self.paste_clipboard)
@@ -283,7 +292,12 @@ class Controller(QObject):
         self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self.server.listen(SERVER_NAME)
         ok = self.apply_hotkey(self.settings["hotkey"])
-        if not ok:
+        if not ok and winapi.hotkey_blocked_reason():
+            if not self.settings["welcomed"]:
+                self.tray.showMessage("GraftSnip is ready", "Click the tray icon to snip. " + winapi.hotkey_blocked_reason(),
+                                      icons.app_icon(), 12000)
+                self.settings.set("welcomed", True)
+        elif not ok:
             self.tray.showMessage("GraftSnip", f"{self.settings['hotkey']} is taken by another app — choose a "
                                   "different shortcut in Settings.", QSystemTrayIcon.MessageIcon.Warning, 6000)
         elif not self.settings["welcomed"]:
@@ -322,6 +336,8 @@ class Controller(QObject):
     def _record_or_stop(self) -> None:
         if self.recorder is not None:
             self.recorder.stop()
+        elif winapi.recording_blocked_reason():
+            self.tray.showMessage("GraftSnip", winapi.recording_blocked_reason(), QSystemTrayIcon.MessageIcon.Warning, 6000)
         else:
             self.start_capture(delay_ms=120, mode="record")
 
@@ -361,7 +377,11 @@ class Controller(QObject):
             self.session = None
         log.info("capture requested (delay %ss)", delay_s)
         self._session_deadline = time.monotonic() + (delay_s or 0) + (delay_ms or 0) / 1000 + 5
+        # Windows keeps GraftSnip's windows out of the grab itself; elsewhere they are hidden for the moment of the grab.
+        hide_editors = hide_editors or not winapi.CAN_EXCLUDE_FROM_CAPTURE
         self._hidden = [e for e in self.editors if e.isVisible()] if hide_editors else []
+        if not winapi.CAN_EXCLUDE_FROM_CAPTURE:
+            self._hidden += [d for d in (self._settings_dlg, self._about_dlg) if d is not None and d.isVisible()]
         for e in self._hidden:
             e.hide()
         hide_thumbs = self.thumbs.needs_hiding()  # only on Windows builds that can't exclude them from grabs
@@ -620,9 +640,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if icons.write_ico(target) else 1
         return 0 if icons.app_pixmap(256).save(target, "PNG") else 1
     winapi.set_app_id("Grafthouse.GraftSnip")
+    if winapi.IS_LINUX and "QT_QPA_PLATFORM" not in os.environ:
+        # Wayland windows can't be placed or kept on top, so run as an X11 client (XWayland) there.
+        os.environ["QT_QPA_PLATFORM"] = "xcb"
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(argv)
     app.setApplicationName(APP_NAME)
+    app.setDesktopFileName("graftsnip")
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(icons.app_icon())
     cmd = _command_from_args(argv)
