@@ -102,6 +102,14 @@ def brand_header(subtitle: str = "") -> QWidget:
     return box
 
 
+YOUTUBE_SUBSCRIBE_URL = "https://www.youtube.com/@grafthouseci?sub_confirmation=1"
+
+
+def open_youtube_channel() -> None:
+    """Open the Grafthouse YouTube channel in the default browser (only on click)."""
+    QDesktopServices.openUrl(QUrl(YOUTUBE_SUBSCRIBE_URL))
+
+
 class AboutDialog(QDialog):
     def __init__(self, ctrl: "Controller"):
         super().__init__(None)
@@ -121,6 +129,10 @@ class AboutDialog(QDialog):
         facts.setObjectName("Muted")
         facts.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(facts)
+        sub = QPushButton("Subscribe on YouTube")
+        sub.setCursor(Qt.CursorShape.PointingHandCursor)
+        sub.clicked.connect(open_youtube_channel)
+        lay.addWidget(sub, alignment=Qt.AlignmentFlag.AlignLeft)
         lay.addSpacing(6)
         close = QPushButton("Close")
         close.setObjectName("Primary")
@@ -280,6 +292,7 @@ class Controller(QObject):
         m.addSeparator()
         m.addAction("Settings…", self.show_settings)
         m.addAction("About GraftSnip", self.show_about)
+        m.addAction("Subscribe on YouTube", open_youtube_channel)
         m.addAction("Quit GraftSnip", self.quit)
         self._tray_menu = m
         self.tray.setContextMenu(m)
